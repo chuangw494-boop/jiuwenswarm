@@ -1002,9 +1002,14 @@ export const VideoLivePanel = forwardRef<VideoLivePanelHandle, VideoLivePanelPro
         // Fallback, not a root-cause fix: keep voice duplex usable when the
         // runtime cannot share the screen (#5283).
         pendingScreenAutostartRef.current = false;
-        showFailure('screen', 'getDisplayMedia', screenFallbackNoticeRef.current);
+        const generation = mediaGenerationRef.current;
+        const notice = screenFallbackNoticeRef.current;
         await startRealtime();
-        return Boolean(duplexRef.current);
+        // Startup clears stale failures. Only announce a successful voice
+        // fallback on this attempt, never after cancellation or a failed start.
+        if (generation !== mediaGenerationRef.current || !duplexRef.current) return false;
+        showFailure('screen', 'getDisplayMedia', notice);
+        return true;
       }
       pendingScreenAutostartRef.current = result;
       return result;

@@ -19,8 +19,65 @@ const launchId = (() => {
   }
 })();
 
+// User activation also covers unrelated clicks and lasts several seconds.
+// Bind start to the actual composer button, once, in this document only.
+const atComposer = () => /^\/(?:(?:chat|groups)(?:\/[^/]+)?|design\/[^/]+(?:\/[^/]+)?)?\/?$/.test(location.pathname);
+// A main app document may reach the composer via pushState without another preload.
+// Non-composer entry points may register a bridge, but cannot activate it there.
+const voiceControl = !frontendOnly && typeof process !== 'undefined' && process.isMainFrame &&
+  process.argv?.includes('--jiuwendive-worker') &&
+  ['darwin', 'win32'].includes(process.platform) &&
+  (atComposer() || /^\/(?:system-plugin-recovery|settings(?:\/[^/]+)?)\/?$/.test(location.pathname));
+let startGesture = null;
+if (voiceControl) {
+  window.addEventListener('click', event => {
+    const valid = atComposer() && event.isTrusted && event.composedPath().some(node =>
+      node instanceof HTMLButtonElement && node.matches('button[data-testid="chat-panel-input-jiuwendive"][aria-pressed="false"]'));
+    const studio = atComposer() && event.isTrusted && event.composedPath().some(node =>
+      node instanceof HTMLButtonElement && node.matches('button[data-testid="chat-panel-input-file-studio"]'));
+    const gesture = valid || studio ? { pathname: location.pathname, studio } : null;
+    startGesture = gesture;
+    if (gesture) setTimeout(() => { if (startGesture === gesture) startGesture = null; }, 0);
+  }, true);
+}
+
 const desktopApi = Object.freeze({
   isElectron: true,
+  jiuwendive: voiceControl ? Object.freeze({
+    openStudio: () => {
+      const gesture = startGesture;
+      startGesture = null;
+      if (!gesture?.studio || !atComposer() || gesture.pathname !== location.pathname || !navigator.userActivation.isActive) {
+        return Promise.resolve(false);
+      }
+      return invoke('desktop:jiuwendive:files');
+    },
+    localSpeech: Boolean(process.env?.JIUWENDIVE_ASR_DIR || process.argv?.includes('--jiuwendive-local-speech')),
+    start: id => {
+      const gesture = startGesture;
+      startGesture = null;
+      if (!gesture || gesture.studio || gesture.pathname !== location.pathname || !atComposer() || !navigator.userActivation.isActive) {
+        return Promise.resolve('rejected');
+      }
+      return invoke('desktop:jiuwendive:start', id);
+    },
+    pause: id => invoke('desktop:jiuwendive:pause', id),
+    resetAudio: id => invoke('desktop:jiuwendive:reset-audio', id),
+    onTakeover: callback => {
+      const listener = (_event, id, reason) => callback(id, reason);
+      ipcRenderer.on('desktop:jiuwendive:takeover', listener);
+      return () => ipcRenderer.removeListener('desktop:jiuwendive:takeover', listener);
+    },
+    audio: (id, pcm, final) => invoke('desktop:jiuwendive:audio', id, pcm, final),
+    run: (id, text, stopOnly) => invoke('desktop:jiuwendive:run', id, text, stopOnly),
+    status: (id, state, detail) => ipcRenderer.send('desktop:jiuwendive:status', id, state, detail),
+    stop: id => invoke('desktop:jiuwendive:stop', id),
+    onInterrupted: callback => {
+      const listener = (_event, id) => callback(id);
+      ipcRenderer.on('desktop:jiuwendive:interrupted', listener);
+      return () => ipcRenderer.removeListener('desktop:jiuwendive:interrupted', listener);
+    },
+  }) : undefined,
   presentation: Object.freeze({
     open: config => invoke('desktop:presentation:open', config),
     update: (key, payload) => invoke('desktop:presentation:update', key, payload),

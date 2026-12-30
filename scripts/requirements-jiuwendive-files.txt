@@ -1,0 +1,18 @@
+# CPython 3.12 file workspace. Install with setup_jiuwendive_files.py.
+# No model data, desktop automation packages or external OCR executables.
+# Both modes require Windows x64/ARM64 or macOS 13+ Intel/Apple silicon.
+lxml==6.1.3
+Pillow==12.3.0
+pypdfium2==5.15.2
+xlrd==2.0.2
+
+# Vector dependencies. On Mac these require native arm64 Python on macOS 14+.
+# The setup script omits this group only after an explicit --keyword-only.
+numpy==2.5.5
+tokenizers==0.23.3
+onnxruntime==1.32.0
+
+# System Vision uses objc and Foundation. HEIF thumbnails also need Quartz.
+pyobjc-core==13.1 ; sys_platform == "darwin"
+pyobjc-framework-Cocoa==13.1 ; sys_platform == "darwin"
+pyobjc-framework-Quartz==13.1 ; sys_platform == "darwin"

@@ -1,4 +1,4 @@
-const { app, systemPreferences, BaseWindow, BrowserWindow, clipboard, desktopCapturer, dialog, ipcMain, Menu, net, screen, session, shell, Tray, WebContentsView } = require('electron');
+const { app, systemPreferences, BaseWindow, BrowserWindow, clipboard, desktopCapturer, dialog, ipcMain, Menu, net, powerMonitor, screen, session, shell, Tray, WebContentsView } = require('electron');
 const { spawn, execFile } = require('node:child_process');
 const { randomBytes, randomUUID } = require('node:crypto');
 const { inspect } = require('node:util');
@@ -16,6 +16,7 @@ const { desktopLogsDir: desktopLogsDirFromConfig } = require('./logging_dir.cjs'
 const { createShareImageExporter } = require('./share_image_export.cjs');
 const { registerDisplayMediaHandler } = require('./display_media_picker.cjs');
 const { registerMediaDevicePermissions } = require('./media_device_permissions.cjs');
+const { registerJiuwenDive, hasLocalSpeech } = require('./jiuwendive.cjs');
 const { createStartupStore } = require('./startup_store.cjs');
 const { startSurface, startupErrorDetails } = require('./startup_surface.cjs');
 let startupSurface;
@@ -181,6 +182,15 @@ if (cdpPort > 0) {
 }
 
 let mainWindow = null;
+const hasJiuwenDive = !isFrontendOnly && fsSync.existsSync(path.join(__dirname, 'jiuwendive_worker.py'));
+let stopJiuwenDive;
+let fileStudio;
+
+async function openFileStudio(wish = '', query = '', signal, agentId = '') {
+  if (quitRequested || shuttingDown || !hasJiuwenDive) throw new Error('File studio is not available');
+  fileStudio ??= require('./jiuwendive_studio.cjs').createStudio({ BrowserWindow, dialog, shell, powerMonitor });
+  return fileStudio.open(wish, query, signal, agentId);
+}
 let applicationPresentation = null;
 let tray = null;
 let closePromptPromise = null;
@@ -492,6 +502,10 @@ async function waitForAgentReady(host, port, child, timeoutMs = STARTUP_TIMEOUT_
         const payload = await response.json();
         const ready = payload?.data?.agent_ready ?? payload?.agent_ready;
         if (payload?.ok !== false && ready === true) return;
+      } else if (response.status === 404 && host === '127.0.0.1' && !response.redirected) {
+        // Personal gateways provide WS only. agents.list traverses admission
+        // and the live worker, unlike the transport ack or a cached status.
+        if (await probePersonalRuntime(port, controller.signal)) return;
       }
     } catch {
       // Gateway may still be binding or closing connections; retry until deadline.
@@ -503,6 +517,43 @@ async function waitForAgentReady(host, port, child, timeoutMs = STARTUP_TIMEOUT_
     }
     await new Promise(resolve => setTimeout(resolve, 250));
   }
+}
+
+function probePersonalRuntime(port, signal) {
+  if (signal.aborted || typeof WebSocket !== 'function' || !Number.isInteger(port)) return false;
+  return new Promise(resolve => {
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    const id = `desktop-ready-${Date.now()}`;
+    let sent = false;
+    let done = false;
+    const fail = () => finish(false);
+    const timer = setTimeout(fail, 4000);
+    function finish(ok) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      signal.removeEventListener('abort', fail);
+      try { socket.close(); } catch { /* Already closed. */ }
+      resolve(ok);
+    }
+    signal.addEventListener('abort', fail, { once: true });
+    socket.onclose = fail;
+    socket.onerror = fail;
+    socket.onmessage = ({ data }) => {
+      if (done) return;
+      try {
+        const message = JSON.parse(data);
+        if (!sent && message.type === 'event' && message.event === 'connection.ack') {
+          sent = true;
+          socket.send(JSON.stringify({ type: 'req', id, method: 'agents.list', params: {} }));
+        } else if (sent && message.type === 'res' && message.id === id) {
+          finish(message.ok === true && Array.isArray(message.payload?.agents));
+        }
+      } catch {
+        fail();
+      }
+    };
+  });
 }
 
 function runToExit(command, args, { cwd, timeoutMs = STARTUP_TIMEOUT_MS } = {}) {
@@ -1233,6 +1284,15 @@ function ensureTray() {
     tray.setToolTip('WorkSwarm');
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: '显示并最大化', click: showAndMaximizeMainWindow },
+      ...(hasJiuwenDive ? [{
+        label: 'jiuwendive · 文件工作台',
+        click: () => {
+          if (quitRequested || shuttingDown) return;
+          void openFileStudio().catch(() => {
+            if (!quitRequested) dialog.showErrorBox('jiuwendive', '请检查文件工作台运行环境');
+          });
+        },
+      }] : []),
       { type: 'separator' },
       { label: '退出', click: () => requestShutdown(0) },
     ]));
@@ -2350,8 +2410,8 @@ async function abortAllBlobSaves() {
 // 契约对齐 desktop_app 的四个 pywebview API(select_local_files /
 // select_local_file_path / describe_local_files / get_clipboard_files):
 // 白名单对话框过滤、图片内联 base64(≤10MiB)、黑名单扩展名返回 error 字段、
-// 上次选择目录记忆(~/.jiuwenswarm/last_file_picker_dir.txt, 与 Python 桌面
-// 及 web 通道共享该状态文件)。
+// 上次选择目录记忆(常规桌面与 Python 桌面及 web 共享 ~/.jiuwenswarm/last_file_picker_dir.txt，
+// 本地试用版仅使用其独立的数据目录)。
 const ATTACHMENT_DIALOG_EXTENSIONS = [
   '.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.svg', '.ico', '.jfif',
   '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx',
@@ -2410,7 +2470,22 @@ const MIME_BY_EXTENSION = new Map(Object.entries({
 }));
 const LAST_FILE_PICKER_DIR_FILENAME = 'last_file_picker_dir.txt';
 
-function lastFilePickerDirPath() {
+async function lastFilePickerDirPath() {
+  if (process.env.JIUWENDIVE_LOCAL_TRIAL === '1') {
+    // A misconfigured trial must not fall back to the regular desktop's history.
+    const dataDir = process.env.JIUWENSWARM_DATA_DIR;
+    if (!dataDir || !path.isAbsolute(dataDir)) return null;
+    if (path.resolve(dataDir) === path.join(app.getPath('home'), '.jiuwenswarm')) return null;
+    const file = path.join(dataDir, LAST_FILE_PICKER_DIR_FILENAME);
+    try {
+      if (!(await fs.lstat(dataDir)).isDirectory()) return null;
+      const info = await fs.lstat(file);
+      if (!info.isFile() || info.nlink !== 1) return null;
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+    return file;
+  }
   return path.join(app.getPath('home'), '.jiuwenswarm', LAST_FILE_PICKER_DIR_FILENAME);
 }
 
@@ -2425,7 +2500,9 @@ function expandHomePath(input) {
 async function readRememberedPickerDir() {
   // 与 file_picker.get_last_file_picker_dir 一致: 目录不存在时返回 null。
   try {
-    const raw = (await fs.readFile(lastFilePickerDirPath(), 'utf8')).trim();
+    const file = await lastFilePickerDirPath();
+    if (!file) return null;
+    const raw = (await fs.readFile(file, 'utf8')).trim();
     if (!raw) return null;
     const stat = await fs.stat(raw).catch(() => null);
     if (!stat?.isDirectory()) return null;
@@ -2438,12 +2515,14 @@ async function readRememberedPickerDir() {
 async function rememberPickerDir(filePath) {
   // 与 file_picker.remember_file_picker_dir 一致: 记住所选文件的父目录。
   try {
+    const file = await lastFilePickerDirPath();
+    if (!file) return;
     const directory = path.dirname(String(filePath || ''));
     if (!directory) return;
     const stat = await fs.stat(directory).catch(() => null);
     if (!stat?.isDirectory()) return;
-    await fs.mkdir(path.dirname(lastFilePickerDirPath()), { recursive: true });
-    await fs.writeFile(lastFilePickerDirPath(), `${directory}\n`, 'utf8');
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, `${directory}\n`, 'utf8');
   } catch { /* best effort */ }
 }
 
@@ -3483,6 +3562,9 @@ async function createMainWindow() {
     icon: resolveIconPath(),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
+      additionalArguments: hasJiuwenDive
+        ? ['--jiuwendive-worker', ...(hasLocalSpeech ? ['--jiuwendive-local-speech'] : [])]
+        : [],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -3501,6 +3583,13 @@ async function createMainWindow() {
   });
   mainWindow.webContents.on('render-process-gone', () => applicationPresentation?.close('workspace_renderer_gone'));
   registerMediaDevicePermissions({ window: mainWindow, app, dialog, getFrontendUrl: () => currentFrontendUrl });
+  if (hasJiuwenDive) {
+    stopJiuwenDive = registerJiuwenDive({
+      openStudio: openFileStudio,
+      openVoiceStudio: openFileStudio,
+      window: mainWindow, app, ipcMain, dialog, BrowserWindow, screen, powerMonitor, getFrontendUrl: () => currentFrontendUrl,
+    });
+  }
   registerDisplayMediaHandler({
     session: mainWindow.webContents.session,
     desktopCapturer,
@@ -3628,8 +3717,17 @@ async function startDesktopServices(webStartup) {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, _argv, _cwd, data) => {
     if (quitRequested) return;
+    if (data?.kind === 'jiuwendive-studio' && process.env.JIUWENDIVE_LOCAL_TRIAL === '1') {
+      if (typeof data.agentId !== 'string' || !/^(?:[a-f0-9]{32})?$/.test(data.agentId)) return;
+      void openFileStudio('', '', undefined, data.agentId).catch(() => {
+        if (!quitRequested && !shuttingDown) {
+          dialog.showErrorBox('jiuwendive', '无法切换助手，请等待当前任务完成后再试。');
+        }
+      });
+      return;
+    }
     if (!mainWindow) return;
     if (applicationPresentation?.restore()) return;
     if (process.platform === 'win32') {
@@ -3697,7 +3795,8 @@ app.on('before-quit', event => {
   saveSessionLastUrls();
   // 冲刷下载历史，保证重启后下载记录完整。
   saveStoredDownloads();
-  finalShutdownPromise = recordShutdownOutcome(updateShutdownReceipt, () => Promise.all([abortAllBlobSaves(), stopServices()]))
+  finalShutdownPromise = recordShutdownOutcome(updateShutdownReceipt, () =>
+    Promise.all([abortAllBlobSaves(), stopJiuwenDive?.(), fileStudio?.stop(), stopServices()]))
     .catch(error => {
       requestedExitCode = Math.max(1, requestedExitCode);
       console.error('[electron] final shutdown incomplete; update is blocked', error);

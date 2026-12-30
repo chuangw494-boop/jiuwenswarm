@@ -4,6 +4,9 @@ const electronExecutable = require('electron');
 
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
+const localTrial = env.JIUWENDIVE_LOCAL_TRIAL === '1';
+// The local launcher's outer timeout allows time for the 30 s resident Worker shutdown.
+const shutdownTimeoutMs = localTrial ? 40_000 : 10_000;
 
 let child = null;
 
@@ -26,6 +29,7 @@ function reserveLoopbackPort() {
 
 async function launchElectron() {
   env.JIUWENSWARM_ELECTRON_CDP_PORT = String(await reserveLoopbackPort());
+  if (localTrial && shutdownRequested) return;
   child = spawn(electronExecutable, ['.', ...process.argv.slice(2)], {
     cwd: __dirname,
     env,
@@ -69,7 +73,7 @@ function requestShutdown(signal) {
   }
   shutdownTimer = setTimeout(() => {
     if (child.exitCode === null) child.kill('SIGKILL');
-  }, 10_000);
+  }, shutdownTimeoutMs);
   shutdownTimer.unref();
 }
 

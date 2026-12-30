@@ -21,6 +21,7 @@ export class SileroVad {
     private readonly onDetection: (detection: SpeechDetection) => void,
     private readonly onError: (message: string) => void,
     private readonly onDiagnostic: (event: string, details: Record<string, unknown>) => void = () => {},
+    private readonly maxQueuedPackets = 4,
   ) {}
 
   async start(): Promise<void> {
@@ -93,7 +94,7 @@ export class SileroVad {
   push(pcm: Int16Array): void {
     if (!this.enabled) return;
     this.queue.push({ pcm: pcm.slice(), capturedAt: performance.now() });
-    if (this.queue.length > 4) this.resync('audio_backlog');
+    if (this.queue.length > this.maxQueuedPackets) this.resync('audio_backlog');
     this.dispatch();
   }
 
@@ -153,9 +154,19 @@ export class SileroVad {
 
   private dispatch(): void {
     if (this.busy || !this.worker || this.rejectStartup || !this.enabled) return;
+    const queued = this.queue.length;
     while (this.queue.length && performance.now() - this.queue[0].capturedAt > 500) {
       this.queue.shift();
       this.resetPending = true;
+    }
+    if (this.queue.length < queued) {
+      // Consumers matching decisions to a separate PCM buffer must invalidate it too.
+      this.onDiagnostic('qwen_vad_resync', {
+        reason: 'stale_audio',
+        dropped_chunks: queued - this.queue.length,
+        queued_count: this.queue.length,
+      });
+      if (!this.enabled || !this.worker) return;
     }
     const item = this.queue.shift();
     if (!item) return;

@@ -823,6 +823,44 @@ New-Item -ItemType Directory -Path $AppDir -Force | Out-Null
 Write-Host "  Copying Electron desktop shell..." -ForegroundColor Gray
 Copy-Item -Path (Join-Path $DesktopDir "main.cjs") -Destination $AppDir -Force
 Copy-Item -Path (Join-Path $DesktopDir "ptc_runtime.cjs") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_worker.py") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_speech.py") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_pointer.py") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_editor.py") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_controls.py") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_actions.py") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_native.py") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_offline.py") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_widgets.py") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_office.py") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_analysis.py") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_apps.py") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_browser.py") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_results.py") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_results_mac.py") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_results_win.py") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_documents.py") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_environment.py") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_library.py") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_bundles.py") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_tables.py") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_file_voice.py") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_recipes.py") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_routing.py") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_setup.py") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_studio.py") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_vectors.py") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_vision.py") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_xls.py") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_recording.py") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_setup.cjs") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_studio.cjs") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_studio_preload.cjs") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_studio_app.cjs") -Destination $AppDir -Force
+New-Item -Path (Join-Path $AppDir "studio") -ItemType Directory -Force | Out-Null
+Copy-Item -Path (Join-Path $DesktopDir "studio/index.html") -Destination (Join-Path $AppDir "studio/index.html") -Force
+Copy-Item -Path (Join-Path $DesktopDir "studio/studio.js") -Destination (Join-Path $AppDir "studio/studio.js") -Force
+Copy-Item -Path (Join-Path $DesktopDir "studio/studio.css") -Destination (Join-Path $AppDir "studio/studio.css") -Force
 Copy-Item -Path (Join-Path $DesktopDir "update_shutdown.cjs") -Destination $AppDir -Force
 Copy-Item -Path (Join-Path $DesktopDir "startup_store.cjs") -Destination $AppDir -Force
 Copy-Item -Path (Join-Path $DesktopDir "startup_surface.cjs") -Destination $AppDir -Force
@@ -837,6 +875,8 @@ Copy-Item -Path (Join-Path $DesktopDir "browser_download_bubble.cjs") -Destinati
 Copy-Item -Path (Join-Path $DesktopDir "share_image_export.cjs") -Destination $AppDir -Force
 Copy-Item -Path (Join-Path $DesktopDir "display_media_picker.cjs") -Destination $AppDir -Force
 Copy-Item -Path (Join-Path $DesktopDir "media_device_permissions.cjs") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive.cjs") -Destination $AppDir -Force
+Copy-Item -Path (Join-Path $DesktopDir "jiuwendive_hud_preload.cjs") -Destination $AppDir -Force
 Copy-Item -Path (Join-Path $DesktopDir "preload.cjs") -Destination $AppDir -Force
 Copy-Item -Path (Join-Path $DesktopDir "application_presentation.cjs") -Destination $AppDir -Force
 Copy-Item -Path (Join-Path $DesktopDir "application_presentation_children.cjs") -Destination $AppDir -Force
@@ -952,6 +992,43 @@ $RequiredFiles = @(
     (Join-Path $ElectronAppDir $ShellExeName),
     (Join-Path $AppDir "main.cjs"),
     (Join-Path $AppDir "ptc_runtime.cjs"),
+    (Join-Path $AppDir "jiuwendive_worker.py"),
+    (Join-Path $AppDir "jiuwendive_speech.py"),
+    (Join-Path $AppDir "jiuwendive_pointer.py"),
+    (Join-Path $AppDir "jiuwendive_editor.py"),
+    (Join-Path $AppDir "jiuwendive_controls.py"),
+    (Join-Path $AppDir "jiuwendive_actions.py"),
+    (Join-Path $AppDir "jiuwendive_native.py"),
+    (Join-Path $AppDir "jiuwendive_offline.py"),
+    (Join-Path $AppDir "jiuwendive_widgets.py"),
+    (Join-Path $AppDir "jiuwendive_office.py"),
+    (Join-Path $AppDir "jiuwendive_analysis.py"),
+    (Join-Path $AppDir "jiuwendive_apps.py"),
+    (Join-Path $AppDir "jiuwendive_browser.py"),
+    (Join-Path $AppDir "jiuwendive_results.py"),
+    (Join-Path $AppDir "jiuwendive_results_mac.py"),
+    (Join-Path $AppDir "jiuwendive_results_win.py"),
+    (Join-Path $AppDir "jiuwendive_documents.py"),
+    (Join-Path $AppDir "jiuwendive_environment.py"),
+    (Join-Path $AppDir "jiuwendive_library.py"),
+    (Join-Path $AppDir "jiuwendive_bundles.py"),
+    (Join-Path $AppDir "jiuwendive_tables.py"),
+    (Join-Path $AppDir "jiuwendive_file_voice.py"),
+    (Join-Path $AppDir "jiuwendive_recipes.py"),
+    (Join-Path $AppDir "jiuwendive_routing.py"),
+    (Join-Path $AppDir "jiuwendive_setup.py"),
+    (Join-Path $AppDir "jiuwendive_studio.py"),
+    (Join-Path $AppDir "jiuwendive_vectors.py"),
+    (Join-Path $AppDir "jiuwendive_vision.py"),
+    (Join-Path $AppDir "jiuwendive_xls.py"),
+    (Join-Path $AppDir "jiuwendive_recording.py"),
+    (Join-Path $AppDir "jiuwendive_setup.cjs"),
+    (Join-Path $AppDir "jiuwendive_studio.cjs"),
+    (Join-Path $AppDir "jiuwendive_studio_preload.cjs"),
+    (Join-Path $AppDir "jiuwendive_studio_app.cjs"),
+    (Join-Path $AppDir "studio/index.html"),
+    (Join-Path $AppDir "studio/studio.js"),
+    (Join-Path $AppDir "studio/studio.css"),
     (Join-Path $AppDir "update_shutdown.cjs"),
     (Join-Path $AppDir "cdp_port.cjs"),
     (Join-Path $AppDir "logging_dir.cjs"),
@@ -959,6 +1036,8 @@ $RequiredFiles = @(
     (Join-Path $AppDir "browser_download_bubble.cjs"),
     (Join-Path $AppDir "display_media_picker.cjs"),
     (Join-Path $AppDir "media_device_permissions.cjs"),
+    (Join-Path $AppDir "jiuwendive.cjs"),
+    (Join-Path $AppDir "jiuwendive_hud_preload.cjs"),
     (Join-Path $AppDir "preload.cjs"),
     (Join-Path $AppDir "application_presentation.cjs"),
     (Join-Path $AppDir "application_presentation_children.cjs"),

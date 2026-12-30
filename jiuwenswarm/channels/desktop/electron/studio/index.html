@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; img-src 'self' data:; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+    <title>jiuwendive · 文件工作台</title>
+    <link rel="stylesheet" href="./studio.css">
+    <script defer src="./studio.js"></script>
+  </head>
+  <body>
+    <div id="shell">
+      <button id="scrim" aria-label="收起导航" data-action="sidebar"></button>
+      <aside id="sidebar" aria-label="工作台导航">
+        <div class="brand">
+          <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+            <rect width="32" height="32" rx="10" fill="#6356e6"/>
+            <path d="M7 12.2 16 7l9 5.2v4.4l-9 5.2-5.6-3.2v-4.5l5.6 3.2 5.2-3-5.2-3-9 5.2z" fill="white"/>
+            <path d="M7 18.7 16 24l9-5.3v-1.1L16 23l-9-5.3z" fill="#c3bdff"/>
+          </svg>
+          <div><strong>jiuwendive</strong><span>文件工作台</span></div>
+          <button class="icon-btn narrow-only" data-action="sidebar" aria-label="关闭侧栏">
+            <span data-icon="close"></span>
+          </button>
+        </div>
+        <button class="button new-agent" id="new-agent" data-action="create">
+          <span data-icon="plus"></span>新建智能体
+        </button>
+        <nav aria-label="工作区">
+          <button data-tab="chat" aria-current="page"><span data-icon="chat"></span>对话</button>
+          <button data-tab="files" aria-label="资料库"><span data-icon="folder"></span>资料库<span id="nav-count" class="count">0</span></button>
+          <button data-tab="analysis"><span data-icon="grid"></span>分析工具</button>
+        </nav>
+        <section class="agents" aria-labelledby="agent-label">
+          <h2 id="agent-label">我的智能体</h2>
+          <div id="agents"></div>
+        </section>
+        <div class="side-bottom">
+          <button data-action="directory"><span data-icon="folder-open"></span>打开工具目录<span data-icon="external"></span></button>
+          <button data-action="settings"><span data-icon="sliders"></span>检索与设置</button>
+        </div>
+      </aside>
+
+      <main id="workspace">
+        <header class="top">
+          <button class="icon-btn" data-action="sidebar" aria-label="切换侧栏" aria-controls="sidebar"
+            title="切换侧栏"><span data-icon="panel"></span></button>
+          <div class="identity">
+            <div class="name-row">
+              <h1 id="agent-name">文件工作台</h1>
+              <button class="rename icon-btn" data-action="rename" title="重命名智能体" aria-label="重命名智能体">
+                <span data-icon="edit"></span>
+              </button>
+            </div>
+            <p id="agent-goal"></p>
+          </div>
+          <button id="import-open" class="button" data-action="import-menu" aria-haspopup="dialog">
+            <span data-icon="import"></span>导入<span data-icon="down"></span>
+          </button>
+        </header>
+        <div id="alerts" aria-live="polite"></div>
+        <section id="view-chat" class="view" aria-label="对话">
+          <div id="thread" tabindex="0" aria-label="对话记录">
+            <p class="loading">正在打开工作台…</p>
+          </div>
+          <form id="composer">
+            <div class="compose-box">
+              <textarea id="query" maxlength="1600" placeholder="输入你的问题…" rows="2" aria-label="向当前智能体提问"></textarea>
+              <div class="compose-tools">
+                <button type="button" class="source-button" data-tab="files" title="提问会检索全部资料。勾选范围适用于分析工具。">
+                  <span data-icon="books"></span><span id="source-label">0 份资料</span>
+                </button>
+                <button type="button" class="source-button" id="prompts" data-action="prompts" aria-haspopup="dialog" hidden>
+                  <span data-icon="sparkle"></span>建议提问
+                </button>
+                <span class="send-hint">Enter 发送 · Shift + Enter 换行</span>
+                <button id="send" type="submit" aria-label="发送问题" title="发送问题" disabled>
+                  <span data-icon="arrow-up"></span>
+                </button>
+              </div>
+            </div>
+            <div class="compose-foot">
+              <button type="button" id="engine" data-action="settings" title="查看检索与问答设置">
+                <span class="status-dot"></span><span id="engine-name">本地检索</span><span data-icon="down"></span>
+              </button>
+              <span><span data-icon="shield"></span>只读访问，不改动原件</span>
+            </div>
+          </form>
+        </section>
+        <section id="view-files" class="view" aria-label="资料库" hidden>
+          <div class="section-heading">
+            <div><h2>资料库</h2><p id="file-stats"></p></div>
+            <button class="button" data-action="refresh"><span data-icon="refresh"></span>刷新资料</button>
+          </div>
+          <label class="search"><span data-icon="search"></span>
+            <input type="search" id="search" placeholder="搜索文件名或所在文件夹" aria-label="搜索文件名或所在文件夹">
+          </label>
+          <div id="file-head" class="file-row">
+            <label class="select-all"><input type="checkbox" id="select-all" aria-label="选择本页全部文件">文件名</label>
+            <span>索引状态</span><span>操作</span>
+          </div>
+          <div id="files"></div>
+          <div id="pages" hidden>
+            <span id="file-range"></span>
+            <button class="text-btn" data-action="previous">上一页</button>
+            <button class="text-btn" data-action="next">下一页</button>
+          </div>
+          <div id="selection">
+            <span id="selected-count"></span>
+            <button class="text-btn" data-action="clear-selection">清空选择</button>
+            <button class="button" data-action="compare"><span data-icon="compare"></span>比对</button>
+            <button class="button primary" data-tab="analysis">选择分析工具<span data-icon="right"></span></button>
+          </div>
+        </section>
+        <section id="view-analysis" class="view" aria-label="分析工具" hidden>
+          <div class="section-heading">
+            <div><h2>分析工具</h2><p>分析结果会保存在当前智能体的对话中。</p></div>
+            <button class="button" data-action="bundle" title="按类型整理原件副本、纯文本和清单">
+              <span data-icon="export"></span>导出整理包
+            </button>
+          </div>
+          <div class="scope">
+            <span data-icon="books"></span><strong id="scope-label"></strong>
+            <button class="text-btn" data-action="clear-selection">使用全部</button>
+            <button class="text-btn" data-tab="files">选择文件<span data-icon="right"></span></button>
+          </div>
+          <div id="tools"></div>
+          <div id="recent"></div>
+        </section>
+        <div id="progress" hidden role="status" aria-live="polite">
+          <div class="progress-text"><strong id="stage"></strong><span id="detail"></span></div>
+          <progress id="meter" aria-label="任务进度"></progress>
+          <button class="button" id="cancel" data-action="cancel">取消</button>
+        </div>
+        <div id="dropzone" hidden>
+          <span data-icon="import"></span><strong>松开以导入资料</strong><span id="drop-detail"></span>
+        </div>
+      </main>
+    </div>
+    <dialog id="modal" aria-labelledby="dialog-title">
+      <div class="dialog-head">
+        <h2 id="dialog-title"></h2>
+        <button class="icon-btn" data-action="close" aria-label="关闭对话框"><span data-icon="close"></span></button>
+      </div>
+      <div id="dialog-body"></div>
+      <div id="dialog-actions"></div>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+
+    <template id="illustration">
+      <svg class="illustration" viewBox="0 0 256 154" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="folder-back" x2=".2" y2="1">
+            <stop stop-color="#9184fe"/><stop offset="1" stop-color="#6651da"/>
+          </linearGradient>
+          <linearGradient id="folder-front" x1=".2" y1=".1" x2=".8" y2="1">
+            <stop stop-color="#b7b1ff"/><stop offset=".5" stop-color="#8d82ff"/><stop offset="1" stop-color="#6654e9"/>
+          </linearGradient>
+          <linearGradient id="paper" x2=".65" y2=".95">
+            <stop stop-color="white"/><stop offset="1" stop-color="#edeaff"/>
+          </linearGradient>
+          <radialGradient id="shadow">
+            <stop stop-color="#7769ee" stop-opacity=".22"/><stop offset="1" stop-color="#7769ee" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <ellipse cx="130" cy="131" rx="100" ry="14" fill="url(#shadow)"/>
+        <path d="M45 66C6 115 77 131 159 109c86-22 99-74 37-72" stroke="#cfcbfb"
+          stroke-width="1.3" stroke-linecap="round" stroke-dasharray="3 6"/>
+        <path d="m63 49 33-3q5-1 9 3l8 6 63-5q8 0 9 8l6 57q1 9-9 10l-106 7q-9 1-10-8l-10-65q-1-8 7-10"
+          fill="url(#folder-back)"/>
+        <g transform="rotate(-12 125 77)">
+          <rect x="81" y="30" width="75" height="87" rx="6" fill="#e5e2ff" stroke="#c1bafc"/>
+          <rect x="89" y="39" width="35" height="4" rx="2" fill="#aba2fa"/>
+        </g>
+        <g transform="rotate(8 132 74)">
+          <path d="M101 25q0-6 6-6h53l16 16v69q0 6-6 6h-63q-6 0-6-6z" fill="url(#paper)" stroke="#d5cfff"/>
+          <path d="m160 19 16 16h-10q-6 0-6-6z" fill="#dad6ff"/>
+          <rect x="112" y="36" width="29" height="5" rx="2.5" fill="#9589ff"/>
+          <path d="M114 50h48m-48 9h42m-42 9h47" stroke="#d0cafa" stroke-width="3" stroke-linecap="round"/>
+        </g>
+        <path d="m75 79 34-2q5 0 9-4l6-5q3-3 9-3l59-4q9-1 7 9l-9 47q-1 8-10 9l-102 6q-10 1-10-8l-1-37q0-7 8-8"
+          fill="url(#folder-front)" stroke="#c3bcff"/>
+        <path d="M157 80c2 12 4 14 15 16-11 2-13 4-15 15-2-11-4-13-15-15 11-2 13-4 15-16Z"
+          fill="white" fill-opacity=".96"/>
+        <path d="M177 77c.8 6 2 7.2 8 8-6 .8-7.2 2-8 8-.8-6-2-7.2-8-8 6-.8 7.2-2 8-8Z" fill="#e5e2ff"/>
+        <path d="M62 18c1 8 2 9 10 10-8 1-9 2-10 10-1-8-2-9-10-10 8-1 9-2 10-10Z" fill="#9385fc"/>
+        <circle cx="215" cy="77" r="3.5" fill="#f6ba69"/>
+        <circle cx="31" cy="82" r="3" fill="#b7abff"/>
+        <circle cx="190" cy="17" r="2.4" fill="#cec5ff"/>
+      </svg>
+    </template>
+  </body>
+</html>

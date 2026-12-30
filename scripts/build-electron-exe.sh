@@ -308,6 +308,44 @@ mkdir -p "$APP_DIR"
 echo "  Copying Electron desktop shell..."
 cp "$DESKTOP_DIR/main.cjs" "$APP_DIR/"
 cp "$DESKTOP_DIR/ptc_runtime.cjs" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_worker.py" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_speech.py" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_pointer.py" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_editor.py" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_controls.py" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_actions.py" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_native.py" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_offline.py" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_widgets.py" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_office.py" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_analysis.py" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_apps.py" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_browser.py" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_results.py" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_results_mac.py" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_results_win.py" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_documents.py" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_environment.py" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_library.py" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_bundles.py" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_tables.py" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_file_voice.py" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_recipes.py" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_routing.py" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_setup.py" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_studio.py" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_vectors.py" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_vision.py" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_xls.py" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_recording.py" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_setup.cjs" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_studio.cjs" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_studio_preload.cjs" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_studio_app.cjs" "$APP_DIR/"
+mkdir -p "$APP_DIR/studio"
+cp "$DESKTOP_DIR/studio/index.html" "$APP_DIR/studio/index.html"
+cp "$DESKTOP_DIR/studio/studio.js" "$APP_DIR/studio/studio.js"
+cp "$DESKTOP_DIR/studio/studio.css" "$APP_DIR/studio/studio.css"
 cp "$DESKTOP_DIR/update_shutdown.cjs" "$APP_DIR/"
 cp "$DESKTOP_DIR/startup_store.cjs" "$APP_DIR/"
 cp "$DESKTOP_DIR/startup_surface.cjs" "$APP_DIR/"
@@ -322,6 +360,8 @@ cp "$DESKTOP_DIR/browser_download_bubble.cjs" "$APP_DIR/"
 cp "$DESKTOP_DIR/share_image_export.cjs" "$APP_DIR/"
 cp "$DESKTOP_DIR/display_media_picker.cjs" "$APP_DIR/"
 cp "$DESKTOP_DIR/media_device_permissions.cjs" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive.cjs" "$APP_DIR/"
+cp "$DESKTOP_DIR/jiuwendive_hud_preload.cjs" "$APP_DIR/"
 cp "$DESKTOP_DIR/preload.cjs" "$APP_DIR/"
 cp "$DESKTOP_DIR/application_presentation.cjs" "$APP_DIR/"
 cp "$DESKTOP_DIR/application_presentation_children.cjs" "$APP_DIR/"
@@ -406,10 +446,19 @@ if [ ! -d "$APP_DIR/node_modules/@playwright/mcp" ]; then
     exit 1
 fi
 
-REQUIRED_FILES=(main.cjs ptc_runtime.cjs update_shutdown.cjs cdp_port.cjs logging_dir.cjs preload.cjs application_presentation.cjs application_presentation_children.cjs application_transition.cjs presentation_preload.cjs browser_panels.cjs
+REQUIRED_FILES=(main.cjs ptc_runtime.cjs jiuwendive_worker.py jiuwendive_speech.py jiuwendive_pointer.py jiuwendive_editor.py jiuwendive_controls.py jiuwendive_actions.py jiuwendive_native.py update_shutdown.cjs cdp_port.cjs logging_dir.cjs preload.cjs application_presentation.cjs application_presentation_children.cjs application_transition.cjs presentation_preload.cjs browser_panels.cjs
     app_market_windows.cjs app_market_resources.cjs share_image_export.cjs display_media_picker.cjs target_mcp_wrapper.cjs
-    media_device_permissions.cjs browser_downloads.cjs browser_download_bubble.cjs dist/bubble.html
+    media_device_permissions.cjs jiuwendive.cjs jiuwendive_hud_preload.cjs browser_downloads.cjs browser_download_bubble.cjs dist/bubble.html
     macos_update.cjs install_macos_update.sh package.json dist/index.html
+    jiuwendive_analysis.py jiuwendive_apps.py jiuwendive_browser.py jiuwendive_documents.py jiuwendive_environment.py jiuwendive_library.py
+    jiuwendive_results.py jiuwendive_results_mac.py jiuwendive_results_win.py
+    jiuwendive_bundles.py jiuwendive_file_voice.py jiuwendive_tables.py jiuwendive_offline.py jiuwendive_widgets.py
+    jiuwendive_office.py
+    jiuwendive_recipes.py jiuwendive_routing.py jiuwendive_setup.py jiuwendive_studio.py jiuwendive_vectors.py jiuwendive_vision.py
+    jiuwendive_xls.py
+    jiuwendive_recording.py
+    jiuwendive_setup.cjs jiuwendive_studio.cjs jiuwendive_studio_preload.cjs jiuwendive_studio_app.cjs
+    studio/index.html studio/studio.js studio/studio.css
     node_modules/@playwright/mcp/package.json node_modules/@playwright/mcp/cli.js)
 for required in "${REQUIRED_FILES[@]}"; do
     if [ ! -f "$APP_DIR/$required" ]; then

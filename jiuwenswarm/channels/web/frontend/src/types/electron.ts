@@ -55,7 +55,33 @@ export interface ElectronBubbleAnchorRect {
   height: number;
 }
 
+export interface JiuwenDiveBridge {
+  openStudio?(): Promise<boolean>;
+  readonly localSpeech: boolean;
+  start(id: string): Promise<'ready' | 'streaming' | 'cancelled' | 'offline' | 'busy' | 'rejected' | 'model' | 'speechModel' | 'permissions'>;
+  pause(id: string): Promise<boolean>;
+  resetAudio?(id: string): Promise<boolean>;
+  onTakeover?(listener: (id: string, reason?: 'interrupted' | 'resumed') => void): () => void;
+  audio(id: string, pcm: Int16Array, final: boolean): Promise<string | null>;
+  run(id: string, text: string, stopOnly?: boolean): Promise<
+    | { question: string }
+    | { notice: string }
+    | 'done'
+    | 'superseded'
+    | 'voiceStop'
+    | 'busy'
+    | 'rejected'
+    | 'interrupted'
+    | 'uncertain'
+    | 'blocked'
+  >;
+  status(id: string, state: string, detail?: string): void;
+  stop(id: string): Promise<'stopped' | 'uncertain'>;
+  onInterrupted(listener: (id: string) => void): () => void;
+}
+
 export interface JiuwenElectronDesktopApi {
+  readonly jiuwendive?: JiuwenDiveBridge;
   openMarketApp?: (appId: string, url: string, title: string, embedded?: boolean) => Promise<boolean>;
   closeMarketApp?: (appId: string) => Promise<boolean>;
   setMarketAppViewport?: (appId: string, bounds: ElectronBrowserBounds | null, focus?: boolean) => Promise<boolean>;

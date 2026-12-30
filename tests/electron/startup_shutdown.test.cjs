@@ -53,7 +53,8 @@ function fixture(platform, frontendOnly = false) {
     STARTUP_TIMEOUT_MS: 300000,
     backendExecutable: () => 'backend', serviceWorkingDirectory: () => '.', logStreamFor: () => 'ignore',
     updateShutdownReceipt: null, recordShutdownOutcome, saveSessionLastUrls() {}, saveStoredDownloads() {},
-    abortAllBlobSaves: async () => {}, destroyTray() {}, setTimeout, clearTimeout,
+    abortAllBlobSaves: async () => {}, stopJiuwenDive: undefined, fileStudio: undefined,
+    hasJiuwenDive: !frontendOnly, destroyTray() {}, setTimeout, clearTimeout,
     console: { log() {}, warn() {}, error: (...args) => errors.push(args) },
     waitForTcp: async () => {}, waitForAgentReady: async () => {}, applyPackagedPtcEnvironment: env => env, watchBackendPair: () => { watched += 1; },
     spawn(command, args, options) {
@@ -119,6 +120,37 @@ test('Electron selects the Swarm Gateway entry for development and packaged star
 });
 
 for (const platform of ['darwin', 'win32']) {
+  test(platform + ': Quit saves URLs once and waits for voice, file studio, downloads and services', async () => {
+    const f = fixture(platform);
+    const pending = new Map();
+    f.context.fileStudio = { stop: () => new Promise(resolve => {
+      f.events.push('stopStudio');
+      pending.set('stopStudio', resolve);
+    }) };
+    f.context.saveSessionLastUrls = () => f.events.push('flush');
+    for (const name of ['stopJiuwenDive', 'abortAllBlobSaves', 'stopServices']) {
+      f.context[name] = () => new Promise(resolve => {
+        f.events.push(name);
+        pending.set(name, resolve);
+      });
+    }
+    f.quit();
+    f.quit();
+    assert.equal(f.events[0], 'flush');
+    assert.equal(f.events.length, 5);
+    assert.equal(pending.size, 4);
+    pending.get('abortAllBlobSaves')();
+    pending.get('stopServices')();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(f.exits, []);
+    pending.get('stopJiuwenDive')();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(f.exits, []);
+    pending.get('stopStudio')();
+    await f.context.finalShutdownPromise;
+    assert.deepEqual(f.exits, [0]);
+  });
+
   for (const preparationExit of [0, 1]) {
     test(`${platform}: Quit wins a queued workspace exit (${preparationExit}) without launching backend`, async () => {
       const f = fixture(platform);
@@ -233,8 +265,8 @@ for (const platform of ['darwin', 'win32']) {
   });
 }
 
-function windowFixture() {
-  const f = fixture('win32', true);
+function windowFixture(frontendOnly = true) {
+  const f = fixture('win32', frontendOnly);
   const window = new EventEmitter();
   Object.assign(window, {
     visible: true, shows: 0,
@@ -357,6 +389,22 @@ for (const reason of ['quit', 'service failure', 'superseded']) {
     assert.equal(f.errors.length, 0);
   });
 }
+
+test('file studio is available from the full client tray and cannot be reopened after Quit', async () => {
+  const f = windowFixture(false);
+  let opened = 0;
+  f.context.openFileStudio = async () => { opened += 1; };
+  assert.equal(f.context.ensureTray(), true);
+  const studioItem = f.context.tray.menu.find(item => item.label?.includes('jiuwendive'));
+  studioItem.click();
+  assert.equal(opened, 1);
+  f.context.quitRequested = true;
+  studioItem.click();
+  assert.equal(opened, 1);
+  const simple = windowFixture(true);
+  assert.equal(simple.context.ensureTray(), true);
+  assert.equal(simple.context.tray.menu.some(item => item.label?.includes('jiuwendive')), false);
+});
 
 test('hide to tray keeps services running and supports tray restoration', async () => {
   const f = windowFixture();

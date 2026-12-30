@@ -13,8 +13,7 @@ const outfile = resolve('node_modules/.cache/voice-task-panel/panel.mjs');
 await build({
   stdin: {
     contents: `export { VideoLivePanel } from ${JSON.stringify(`${panelRoot}/index.tsx`)};
-      export { RealtimeDuplexSession } from ${JSON.stringify(`${panelRoot}/realtimeDuplexSession.ts`)};
-      export { toastStore } from ${JSON.stringify(resolve('src/components/ui/Toast/toastStore.ts'))};`,
+      export { RealtimeDuplexSession } from ${JSON.stringify(`${panelRoot}/realtimeDuplexSession.ts`)};`,
     resolveDir: process.cwd(),
     loader: 'tsx',
   },
@@ -43,10 +42,33 @@ await build({
     },
   ],
 });
-const { VideoLivePanel, RealtimeDuplexSession, toastStore } = await import(pathToFileURL(outfile));
-let dom, root, panel, session, requests, sent, pending, listeners;
+const { VideoLivePanel, RealtimeDuplexSession } = await import(pathToFileURL(outfile));
+let dom, root, panel, session, requests, sent, pending, listeners, failures;
 const globals = new Map();
 const originalStart = RealtimeDuplexSession.prototype.start;
+const transports = new WeakMap();
+let socket;
+
+// Model adapters own the transport and translate wire messages to session events.
+class TestSocket {
+  static OPEN = 1;
+  readyState = 1;
+  constructor() {
+    socket = this;
+  }
+  send(value) {
+    sent.push(JSON.parse(value));
+  }
+  close() {
+    this.readyState = 3;
+  }
+}
+
+function receive(target, event) {
+  const transport = transports.get(target);
+  assert.equal(transport.readyState, TestSocket.OPEN);
+  transport.onmessage({ data: JSON.stringify(event) });
+}
 
 beforeEach(async () => {
   dom = new JSDOM('<div id="root"></div>', { url: 'http://127.0.0.1:5384/' });
@@ -54,7 +76,7 @@ beforeEach(async () => {
     window: dom.window,
     document: dom.window.document,
     navigator: { mediaDevices: { getUserMedia() {} } },
-    WebSocket: { OPEN: 1 },
+    WebSocket: TestSocket,
     IS_REACT_ACT_ENVIRONMENT: true,
   })) {
     globals.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
@@ -67,6 +89,7 @@ beforeEach(async () => {
   window.setInterval = () => 1;
   window.clearInterval = () => {};
   requests = [];
+  failures = [];
   sent = [];
   pending = new Map();
   listeners = new Map();
@@ -90,13 +113,16 @@ beforeEach(async () => {
   // actual component callbacks remain real.
   RealtimeDuplexSession.prototype.start = async function () {
     session = this;
-    this.socket = { readyState: 1, send: (value) => sent.push(JSON.parse(value)), close() {} };
-    this.sessionReady = true;
-    this.callbacks.onState('listening');
+    const opening = this.connectModel();
+    transports.set(this, socket);
+    socket.onopen();
+    receive(this, { type: 'session.created' });
+    if (this.config.restoreInstructions) receive(this, { type: 'session.updated' });
+    await opening;
   };
   panel = createRef();
   root = createRoot(document.getElementById('root'));
-  await act(async () => root.render(createElement(VideoLivePanel, { ref: panel })));
+  await act(async () => root.render(createElement(VideoLivePanel, { ref: panel, onFailure: issue => failures.push(issue) })));
   await start();
 });
 
@@ -120,7 +146,7 @@ async function start() {
 
 async function call(name, args, id) {
   await act(async () =>
-    session.handleEvent({
+    receive(session, {
       type: 'response.function_call_arguments.done',
       name,
       arguments: JSON.stringify(args),
@@ -136,8 +162,8 @@ async function receipt(id, payload) {
 
 async function finishResponse() {
   await act(async () => {
-    session.handleEvent({ type: 'response.created', response: { id: 'ack' } });
-    session.handleEvent({ type: 'response.done', response: { id: 'ack' } });
+    receive(session, { type: 'response.created', response: { id: 'ack' } });
+    receive(session, { type: 'response.done', response: { id: 'ack' } });
   });
 }
 
@@ -145,14 +171,14 @@ const outputs = () => sent.filter((event) => event.item?.type === 'function_call
 
 test('page forwards captured input, acknowledges acceptance once, and delivers completion once', async () => {
   await act(async () => {
-    session.handleEvent({ type: 'input_audio_buffer.speech_started', item_id: 'input-a' });
-    session.handleEvent({ type: 'input_audio_buffer.speech_stopped' });
-    session.handleEvent({
+    receive(session, { type: 'input_audio_buffer.speech_started', item_id: 'input-a' });
+    receive(session, { type: 'input_audio_buffer.speech_stopped' });
+    receive(session, {
       type: 'conversation.item.input_audio_transcription.completed',
       item_id: 'input-a',
       transcript: '计算一到十',
     });
-    session.handleEvent({ type: 'response.created', response: { id: 'response-a' } });
+    receive(session, { type: 'response.created', response: { id: 'response-a' } });
   });
   const args = await call('jiuwen_delegate', { task: '计算1到10的和' }, 'create');
   assert.equal(args.question, '计算一到十');
@@ -237,7 +263,7 @@ test('headless panel receives information forms once and excludes permission app
   const args = await call('jiuwen_task_query', {}, 'query-form');
   await receipt('query-form', { tool_result: { jobs: [] } });
   await finishResponse();
-  await act(async () => root.render(createElement(VideoLivePanel, { ref: panel })));
+  await act(async () => root.render(createElement(VideoLivePanel, { ref: panel, onFailure: issue => failures.push(issue) })));
   const payload = { job_id: 'task-form', search_session_id: args.search_session_id, status: 'waiting_user',
     interaction: { id: 'form-a', request_id: 'request-a', source: 'ask_user_interrupt', state: 'pending',
       questions: [{ question: '时间？' }, { question: '内容？' }] } };
@@ -287,11 +313,11 @@ test('provider idle timeout renews repeatedly with fresh context and mute settin
   states.length = 0;
   for (let round = 1; round <= 3; round += 1) {
     const previous = session;
-    await act(async () => previous.handleEvent({ type: 'error', error: {
+    await act(async () => receive(previous, { type: 'error', error: {
       code: 'response_idle_timeout', message: 'Your session was closed because no response was generated for 300 seconds.',
     } }));
     assert.notEqual(session, previous);
-    assert.equal(previous.socket, null);
+    assert.equal(transports.get(previous).readyState, 3);
     assert.equal(session.config.restoreInstructions, `history-${round}`);
     assert.equal(session.microphoneMuted, true);
     assert.equal(session.speakerMuted, true);
@@ -305,7 +331,7 @@ test('a task accepted before idle renewal is notified once without replaying its
   const args = await call('jiuwen_delegate', { task: 'Calculate the sum' }, 'old-create');
   await receipt('old-create', { search_job: { id: 'old-task', status: 'running', question: 'Calculate the sum' } });
   await finishResponse();
-  await act(async () => session.handleEvent({ type: 'error', error: { code: 'response_idle_timeout', message: 'idle' } }));
+  await act(async () => receive(session, { type: 'error', error: { code: 'response_idle_timeout', message: 'idle' } }));
   const result = {
     job_id: 'old-task', search_session_id: args.search_session_id, tool_call_id: 'old-create',
     question: 'Calculate the sum', status: 'completed', result: '55',
@@ -323,11 +349,11 @@ test('user cancellation wins over a queued idle-timeout renewal', async () => {
   const count = requests.filter(r => r.method === 'video.realtime.config').length;
   const previous = session;
   await act(async () => {
-    previous.handleEvent({ type: 'error', error: { code: 'response_idle_timeout', message: 'idle' } });
+    receive(previous, { type: 'error', error: { code: 'response_idle_timeout', message: 'idle' } });
     panel.current.stop();
   });
   assert.equal(requests.filter(r => r.method === 'video.realtime.config').length, count);
-  assert.equal(previous.socket, null);
+  assert.equal(transports.get(previous).readyState, 3);
 });
 
 for (const terminal of ['completed', 'failed', 'cancelled', 'stop']) {
@@ -339,7 +365,7 @@ for (const terminal of ['completed', 'failed', 'cancelled', 'stop']) {
     let resolveConfig;
     globalThis.__panel.request = (method, params) => method === 'video.realtime.config'
       ? new Promise(resolve => { resolveConfig = resolve; }) : request(method, params);
-    await act(async () => session.handleEvent({ type: 'error', error: { code: 'response_idle_timeout', message: 'idle' } }));
+    await act(async () => receive(session, { type: 'error', error: { code: 'response_idle_timeout', message: 'idle' } }));
     assert.equal(typeof resolveConfig, 'function');
     const result = {
       job_id: 'old-task', search_session_id: args.search_session_id, tool_call_id: 'old-create',
@@ -363,7 +389,7 @@ for (const terminal of ['completed', 'failed', 'cancelled', 'stop']) {
 test('quota and ordinary provider errors do not trigger automatic renewal', async () => {
   const count = requests.filter(r => r.method === 'video.realtime.config').length;
   const previous = session;
-  await act(async () => previous.handleEvent({ type: 'error', error: { code: 'quota_exhausted', message: 'quota exhausted' } }));
+  await act(async () => receive(previous, { type: 'error', error: { code: 'quota_exhausted', message: 'quota exhausted' } }));
   assert.equal(session, previous);
   assert.equal(requests.filter(r => r.method === 'video.realtime.config').length, count);
 });
@@ -371,7 +397,7 @@ test('quota and ordinary provider errors do not trigger automatic renewal', asyn
 async function shareScreenWith(error) {
   await act(async () => panel.current.stop());
   session = undefined;
-  toastStore.closeAll();
+  failures.length = 0;
   navigator.mediaDevices.getDisplayMedia = async () => { throw error; };
   let started;
   await act(async () => { started = await panel.current.startScreenDuplex('sid', true, 'screen'); });
@@ -382,8 +408,40 @@ test('screen sharing unsupported by the runtime falls back to voice-only duplex 
   const started = await shareScreenWith(new DOMException('Not supported', 'NotSupportedError'));
   assert.equal(started, true);
   assert.ok(session, 'voice session started');
-  assert.ok(toastStore.getSnapshot().some((notice) => notice.content === '当前环境不支持屏幕共享，已仅开启语音' && !notice.closing));
+  assert.ok(failures.some(issue => issue.domain === 'screen' && issue.code === 'unsupported' &&
+    issue.detail === '当前环境不支持屏幕共享，已仅开启语音'));
 });
+
+for (const outcome of ['cancelled', 'failed']) {
+  test(`screen fallback never reports voice running after startup was ${outcome}`, async () => {
+    await act(async () => panel.current.stop());
+    session = undefined;
+    failures.length = 0;
+    navigator.mediaDevices.getDisplayMedia = async () => { throw new DOMException('Not supported', 'NotSupportedError'); };
+    const request = globalThis.__panel.request;
+    const config = Promise.withResolvers();
+    const requested = Promise.withResolvers();
+    globalThis.__panel.request = (method, args) => {
+      if (method !== 'video.realtime.config') return request(method, args);
+      requested.resolve();
+      return config.promise;
+    };
+    await act(async () => {
+      const started = panel.current.startScreenDuplex('sid', true, 'screen');
+      await requested.promise;
+      if (outcome === 'cancelled') {
+        panel.current.stop();
+        config.resolve({ provider: 'qwen_omni', url: 'ws://127.0.0.1/realtime' });
+      } else {
+        config.reject(new Error('No model connection'));
+      }
+      assert.equal(await started, false);
+    });
+    assert.equal(session, undefined);
+    assert.ok(!failures.some(issue => issue.detail?.includes('已仅开启语音')));
+    if (outcome === 'failed') assert.ok(failures.some(issue => issue.domain === 'connection'));
+  });
+}
 
 test('a plain "Not supported" error and a missing getDisplayMedia also fall back to voice', async () => {
   assert.equal(await shareScreenWith(new Error('Not supported')), true);
@@ -401,7 +459,8 @@ test('macOS screen recording denied by the system falls back to voice with a set
   const started = await shareScreenWith(new DOMException('Permission denied by system', 'NotAllowedError'));
   assert.equal(started, true);
   assert.ok(session);
-  assert.ok(toastStore.getSnapshot().some((notice) => notice.content.startsWith('没有屏幕录制权限，已仅开启语音') && !notice.closing));
+  assert.ok(failures.some(issue => issue.domain === 'screen' && issue.code === 'permission' &&
+    issue.detail.startsWith('没有屏幕录制权限，已仅开启语音')));
 });
 
 test('a macOS desktop shell without the system screen picker falls back to voice (#5758)', async () => {
@@ -418,7 +477,8 @@ test('cancelling the screen picker still starts no voice session', async () => {
   const started = await shareScreenWith(new DOMException('cancelled', 'NotAllowedError'));
   assert.equal(started, false);
   assert.equal(session, undefined);
-  assert.ok(!toastStore.getSnapshot().some((notice) => notice.content === '当前环境不支持屏幕共享，已仅开启语音' && !notice.closing));
+  assert.ok(!failures.some(issue => issue.domain === 'screen' && issue.code === 'unsupported' &&
+    issue.detail === '当前环境不支持屏幕共享，已仅开启语音'));
 });
 
 
@@ -447,7 +507,7 @@ test('the first valid transcript binds the conversation before forwarding its to
   await act(async () => {
     session.callbacks.onUserText('查询杭州天气', true);
     session.callbacks.onFunctionCall({ name: 'jiuwen_delegate', callId: 'first-input',
-      arguments: JSON.stringify({ task: '查询杭州天气' }), originalInstruction: '查询杭州天气' });
+      parameters: { task: '查询杭州天气' }, task: '查询杭州天气', originalInstruction: '查询杭州天气' });
   });
   assert.equal(requests.filter(({ method }) => method === 'video.realtime.tool').length, 0);
   await act(async () => release('task-duplex:first-conversation'));

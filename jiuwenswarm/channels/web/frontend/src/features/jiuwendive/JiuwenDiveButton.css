@@ -1,0 +1,37 @@
+.chat-input-btn.jiuwendive-open {
+  border-radius: 50%;
+}
+
+.jiuwendive-status {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: min(200px, 24vw);
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-full);
+  color: var(--color-text-primary);
+  background: var(--color-tool-tab-active-bg);
+  font-size: 12px;
+}
+
+.jiuwendive-status > svg {
+  flex-shrink: 0;
+  color: var(--color-feedback-danger);
+}
+
+.jiuwendive-status[data-variant='notice'] {
+  max-width: min(280px, 32vw);
+  background: var(--color-feedback-info-subtle);
+}
+
+.jiuwendive-status[data-variant='notice'] > svg {
+  color: var(--color-feedback-info);
+}
+
+.jiuwendive-status > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

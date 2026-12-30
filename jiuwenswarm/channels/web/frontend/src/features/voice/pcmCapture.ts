@@ -29,6 +29,7 @@ export class BrowserPcmCapture implements PcmCapture {
     private readonly stream: MediaStream,
     private readonly onPcm: (pcm: Int16Array) => void,
     private readonly onError: () => void,
+    private readonly chunkMs?: number,
   ) {}
 
   async start(): Promise<void> {
@@ -39,7 +40,11 @@ export class BrowserPcmCapture implements PcmCapture {
       await context.audioWorklet.addModule(new URL('/worklets/pcm-capture.js', import.meta.url));
       if (this.stopped) return;
       this.source = context.createMediaStreamSource(this.stream);
-      this.capture = new AudioWorkletNode(context, 'jiuwen-pcm-capture');
+      this.capture = new AudioWorkletNode(
+        context,
+        'jiuwen-pcm-capture',
+        this.chunkMs === undefined ? undefined : { processorOptions: { chunkMs: this.chunkMs } },
+      );
       this.capture.port.onmessage = ({ data }) => {
         if (!this.stopped) this.onPcm(resamplePcm16(new Int16Array(data), context.sampleRate, 16_000));
       };
@@ -54,6 +59,14 @@ export class BrowserPcmCapture implements PcmCapture {
     } catch (error) {
       this.stop();
       throw error;
+    }
+  }
+
+  /** Resume an interrupted context without acquiring another microphone stream. */
+  async resume(): Promise<void> {
+    const context = this.context;
+    if (!this.stopped && context && context.state !== 'running' && context.state !== 'closed') {
+      await context.resume();
     }
   }
 
